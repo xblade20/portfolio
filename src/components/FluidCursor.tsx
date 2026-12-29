@@ -2,73 +2,238 @@
 
 import { useEffect, useRef } from "react";
 
-interface Drop {
+const MAX_BLOBS = 30;
+
+interface BlobNode {
   x: number;
   y: number;
+  vx: number;
+  vy: number;
   r: number;
+  maxR: number;
+  bornAt: number;
+  life: number;
+}
+
+const VERT_SRC = `
+attribute vec2 aPos;
+void main() {
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+`;
+
+// Polynomial smooth-min metaball field — fuses blobs like molten liquid / mercury
+const FRAG_SRC = `
+precision mediump float;
+uniform vec2 uRes;
+uniform vec3 uBlobs[${MAX_BLOBS}];
+uniform float uSmooth;
+
+float smin(float a, float b, float k) {
+  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
+
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+  float d = 1e5;
+
+  for (int i = 0; i < ${MAX_BLOBS}; i++) {
+    vec3 b = uBlobs[i];
+    if (b.z > 0.4) {
+      float di = length(p - b.xy) - b.z;
+      d = smin(d, di, uSmooth);
+    }
+  }
+
+  // Crisp anti-aliased edge — pure white for mix-blend-mode: difference contrast inversion
+  float alpha = 1.0 - smoothstep(-1.2, 1.2, d);
+  if (alpha < 0.004) discard;
+  gl_FragColor = vec4(1.0, 1.0, 1.0, alpha);
+}
+`;
+
+function compileShader(
+  gl: WebGLRenderingContext,
+  type: number,
+  source: string
+): WebGLShader | null {
+  const shader = gl.createShader(type);
+  if (!shader) return null;
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    gl.deleteShader(shader);
+    return null;
+  }
+  return shader;
 }
 
 export function FluidCursor() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
-    // Skip on touch devices and reduced-motion setups
     const isFinePointer = window.matchMedia("(pointer: fine)").matches;
     const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!isFinePointer || prefersReduced) return;
 
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+
+    const gl = canvas.getContext("webgl", {
+      alpha: true,
+      premultipliedAlpha: true,
+      antialias: true,
+      powerPreference: "high-performance",
+    });
+    if (!gl) return;
+
+    const vs = compileShader(gl, gl.VERTEX_SHADER, VERT_SRC);
+    const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG_SRC);
+    if (!vs || !fs) return;
+
+    const program = gl.createProgram();
+    if (!program) return;
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return;
+
+    gl.useProgram(program);
+
+    // Full-screen quad
+    const quadBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+      gl.STATIC_DRAW
+    );
+
+    const aPos = gl.getAttribLocation(program, "aPos");
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+    const uRes = gl.getUniformLocation(program, "uRes");
+    const uSmooth = gl.getUniformLocation(program, "uSmooth");
+    const uBlobsLoc = gl.getUniformLocation(program, "uBlobs");
 
     let width = Math.max(1, window.innerWidth);
     let height = Math.max(1, window.innerHeight);
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.75);
 
     const resize = () => {
       width = Math.max(1, window.innerWidth);
       height = Math.max(1, window.innerHeight);
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.75);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.uniform2f(uRes, canvas.width, canvas.height);
     };
     resize();
 
-    const TRAIL_LEN = 12;
-    const trail: Drop[] = Array.from({ length: TRAIL_LEN }, () => ({
-      x: -200,
-      y: -200,
-      r: 0,
-    }));
+    const blobs: BlobNode[] = [];
+    const uniformData = new Float32Array(MAX_BLOBS * 3);
 
-    let targetX = -200;
-    let targetY = -200;
-    let active = false;
+    let lastX = -1000;
+    let lastY = -1000;
+    let curX = -1000;
+    let curY = -1000;
+    let hasMoved = false;
     let hovering = false;
-    let lastMoveTime = 0;
+    let lastSpawnDist = 0;
+
+    const pushBlob = (
+      x: number,
+      y: number,
+      vx: number,
+      vy: number,
+      maxR: number,
+      life: number
+    ) => {
+      if (blobs.length >= MAX_BLOBS) {
+        blobs.shift();
+      }
+      blobs.push({ x, y, vx, vy, r: maxR * 0.65, maxR, bornAt: performance.now(), life });
+    };
+
+    const spawnAlongMotion = (x0: number, y0: number, x1: number, y1: number) => {
+      const dx = x1 - x0;
+      const dy = y1 - y0;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 1.2) return;
+
+      const speed = Math.min(1, dist / 46);
+      const baseHead = hovering ? 51 : 36;
+      const steps = Math.min(6, Math.max(1, Math.floor(dist / 20)));
+
+      for (let s = 1; s <= steps; s++) {
+        const t = s / steps;
+        const px = x0 + dx * t;
+        const py = y0 + dy * t;
+        const r = (baseHead + speed * 21) * (0.8 + Math.random() * 0.26);
+        // Gentle fluid drift trailing opposite/perpendicular to stroke
+        const jitterX = (Math.random() - 0.5) * speed * 1.6;
+        const jitterY = (Math.random() - 0.5) * speed * 1.6;
+        pushBlob(
+          px,
+          py,
+          dx * 0.045 + jitterX,
+          dy * 0.045 + jitterY,
+          r,
+          0.95 + speed * 0.38
+        );
+      }
+
+      // Occasional organic splatter droplets flung out on fast flicks
+      lastSpawnDist += dist;
+      if (dist > 14 && lastSpawnDist > 46) {
+        lastSpawnDist = 0;
+        const nx = -dy / dist;
+        const ny = dx / dist;
+        const side = Math.random() > 0.5 ? 1 : -1;
+        const off = (24 + Math.random() * 24) * side;
+        pushBlob(
+          x1 + nx * off,
+          y1 + ny * off,
+          nx * side * (1.2 + Math.random() * 1.9) + dx * 0.04,
+          ny * side * (1.2 + Math.random() * 1.9) + dy * 0.04,
+          12 + Math.random() * 13,
+          0.95 + Math.random() * 0.35
+        );
+      }
+    };
 
     const onPointerMove = (e: PointerEvent) => {
-      targetX = e.clientX;
-      targetY = e.clientY;
-      lastMoveTime = performance.now();
-      if (!active) {
-        active = true;
-        for (let i = 0; i < TRAIL_LEN; i++) {
-          trail[i].x = targetX;
-          trail[i].y = targetY;
-        }
-      }
+      const x = e.clientX;
+      const y = e.clientY;
       const el = e.target as HTMLElement | null;
       hovering = Boolean(
         el?.closest("a, button, input, textarea, [data-pop], article")
       );
+
+      if (!hasMoved) {
+        hasMoved = true;
+        lastX = x;
+        lastY = y;
+        curX = x;
+        curY = y;
+        pushBlob(x, y, 0, 0, hovering ? 45 : 33, 0.92);
+        return;
+      }
+
+      curX = x;
+      curY = y;
+      spawnAlongMotion(lastX, lastY, curX, curY);
+      lastX = x;
+      lastY = y;
     };
 
     const onPointerLeave = () => {
-      active = false;
+      hasMoved = false;
     };
 
     window.addEventListener("resize", resize);
@@ -76,46 +241,54 @@ export function FluidCursor() {
     document.addEventListener("pointerleave", onPointerLeave);
 
     let rafId = 0;
+    let lastTime = performance.now();
 
     const render = (now: number) => {
       rafId = requestAnimationFrame(render);
-      ctx.clearRect(0, 0, width, height);
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
 
-      if (!active) return;
+      // Update blobs: fluid momentum + exact wall-clock evaporation to 0 when idle
+      for (let i = blobs.length - 1; i >= 0; i--) {
+        const b = blobs[i];
+        const age = (now - b.bornAt) / 1000;
+        b.x += b.vx * (dt * 60);
+        b.y += b.vy * (dt * 60);
+        // Soft calming water drag
+        b.vx *= Math.pow(0.9, dt * 60);
+        b.vy *= Math.pow(0.9, dt * 60);
 
-      const idleMs = now - lastMoveTime;
-      const baseRadius = hovering ? 30 : 18;
-      const fadeShrink = idleMs > 1800 ? 0.65 : 1;
+        const p = age / b.life;
+        if (p >= 1) {
+          blobs.splice(i, 1);
+          continue;
+        }
 
-      // Smooth spring-chain liquid ribbon
-      trail[0].x += (targetX - trail[0].x) * 0.34;
-      trail[0].y += (targetY - trail[0].y) * 0.34;
-      trail[0].r += (baseRadius * fadeShrink - trail[0].r) * 0.22;
-
-      for (let i = 1; i < TRAIL_LEN; i++) {
-        const prev = trail[i - 1];
-        const curr = trail[i];
-        const follow = Math.max(0.2, 0.44 - i * 0.018);
-        curr.x += (prev.x - curr.x) * follow;
-        curr.y += (prev.y - curr.y) * follow;
-
-        const dist = Math.hypot(prev.x - curr.x, prev.y - curr.y);
-        const targetR =
-          Math.max(0, baseRadius * (1 - i / (TRAIL_LEN + 1.5))) *
-          fadeShrink *
-          Math.min(1.15, 0.72 + dist * 0.016);
-        curr.r += (targetR - curr.r) * 0.28;
+        // Swell out cleanly then calm gradually down to exact 0 like settling water
+        if (p < 0.16) {
+          b.r = b.maxR * (0.68 + (p / 0.16) * 0.32);
+        } else {
+          const decay = 1 - (p - 0.16) / 0.84;
+          b.r = b.maxR * Math.pow(decay, 1.25);
+        }
       }
 
-      // Draw pure white droplets — mix-blend-mode: difference auto-inverts every color underneath
-      ctx.fillStyle = "#ffffff";
-      for (let i = TRAIL_LEN - 1; i >= 0; i--) {
-        const d = trail[i];
-        if (d.r < 0.7) continue;
-        ctx.beginPath();
-        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
-        ctx.fill();
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+
+      if (blobs.length === 0) return;
+
+      uniformData.fill(0);
+      for (let i = 0; i < blobs.length; i++) {
+        const b = blobs[i];
+        uniformData[i * 3] = b.x * dpr;
+        uniformData[i * 3 + 1] = b.y * dpr;
+        uniformData[i * 3 + 2] = Math.max(0, b.r * dpr);
       }
+
+      gl.uniform1f(uSmooth, (hovering ? 48 : 40) * dpr);
+      gl.uniform3fv(uBlobsLoc, uniformData);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
     };
 
     rafId = requestAnimationFrame(render);
@@ -125,6 +298,10 @@ export function FluidCursor() {
       window.removeEventListener("resize", resize);
       window.removeEventListener("pointermove", onPointerMove);
       document.removeEventListener("pointerleave", onPointerLeave);
+      gl.deleteBuffer(quadBuf);
+      gl.deleteProgram(program);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
     };
   }, []);
 
