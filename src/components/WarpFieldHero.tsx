@@ -2,28 +2,15 @@
 
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { useTheme } from "./ThemeProvider";
 
 export type HeroMode = "letters" | "keycaps" | "warp";
 
-const PRISM_HEX = [
-  0xff3b9a, // electric magenta
-  0xff7a18, // solar tangerine
-  0xfacc15, // sunburst gold
-  0x4ade80, // acid lime
-  0x00f0ff, // cyber cyan
-  0xa855f7, // hyper violet
-  0xf472b6, // hot pink
-];
+const DARK_HEX = [0xff3b9a, 0xff7a18, 0xfacc15, 0x4ade80, 0x00f0ff, 0xa855f7, 0xf472b6];
+const DARK_CSS = ["#ff3b9a", "#ff7a18", "#facc15", "#4ade80", "#00f0ff", "#c084fc", "#f9a8d4"];
 
-const PRISM_CSS = [
-  "#ff3b9a",
-  "#ff7a18",
-  "#facc15",
-  "#4ade80",
-  "#00f0ff",
-  "#c084fc",
-  "#f9a8d4",
-];
+const LIGHT_HEX = [0x101010, 0xff5b49, 0x7c3aed, 0x0284c7, 0x16a34a, 0xc026d3, 0xea580c];
+const LIGHT_CSS = ["#101010", "#ff5b49", "#7c3aed", "#0284c7", "#16a34a", "#c026d3", "#ea580c"];
 
 const GLYPHS = [
   "A", "I", "P", "Y", "L", "M", "R", "G", "0", "1", "X", "Z",
@@ -112,11 +99,17 @@ function createCoreGlowTexture(): THREE.CanvasTexture {
 export function WarpFieldHero({ mode }: { mode: HeroMode }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const { theme } = useTheme();
 
   useEffect(() => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
     if (!container || !canvas) return;
+
+    const isLight = theme === "light";
+    const PRISM_HEX = isLight ? LIGHT_HEX : DARK_HEX;
+    const PRISM_CSS = isLight ? LIGHT_CSS : DARK_CSS;
+    const blendMode = isLight ? THREE.NormalBlending : THREE.AdditiveBlending;
 
     const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -132,9 +125,9 @@ export function WarpFieldHero({ mode }: { mode: HeroMode }) {
       return;
     }
 
-    const bgColor = 0x080414;
+    const bgColor = isLight ? 0xffd800 : 0x080414;
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(bgColor, 0.00092);
+    scene.fog = new THREE.FogExp2(bgColor, isLight ? 0.00085 : 0.00092);
 
     const width = Math.max(1, container.clientWidth || window.innerWidth);
     const height = Math.max(1, container.clientHeight || window.innerHeight);
@@ -157,7 +150,9 @@ export function WarpFieldHero({ mode }: { mode: HeroMode }) {
     const coreSprite = new THREE.Sprite(coreMat);
     coreSprite.position.set(110, 0, -900);
     coreSprite.scale.set(760, 760, 1);
-    scene.add(coreSprite);
+    if (!isLight) {
+      scene.add(coreSprite);
+    }
 
     const disposables: Array<{ dispose: () => void }> = [coreTex, coreMat];
 
@@ -178,9 +173,9 @@ export function WarpFieldHero({ mode }: { mode: HeroMode }) {
         const mat = new THREE.MeshBasicMaterial({
           map,
           transparent: true,
-          opacity: 0.86,
+          opacity: isLight ? 0.72 : 0.86,
           side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
+          blending: blendMode,
           depthWrite: false,
         });
         disposables.push(mat);
@@ -400,8 +395,8 @@ export function WarpFieldHero({ mode }: { mode: HeroMode }) {
       const streakMat = new THREE.LineBasicMaterial({
         vertexColors: true,
         transparent: true,
-        opacity: 0.88,
-        blending: THREE.AdditiveBlending,
+        opacity: isLight ? 0.65 : 0.88,
+        blending: blendMode,
         depthWrite: false,
       });
       disposables.push(streakGeo, streakMat);
@@ -414,9 +409,9 @@ export function WarpFieldHero({ mode }: { mode: HeroMode }) {
         const mat = new THREE.MeshBasicMaterial({
           color: PRISM_HEX[i % PRISM_HEX.length],
           transparent: true,
-          opacity: 0.2 + Math.random() * 0.22,
+          opacity: isLight ? 0.25 : 0.2 + Math.random() * 0.22,
           side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
+          blending: blendMode,
           depthWrite: false,
         });
         disposables.push(mat);
@@ -543,7 +538,7 @@ export function WarpFieldHero({ mode }: { mode: HeroMode }) {
       disposables.forEach((d) => d.dispose());
       renderer.dispose();
     };
-  }, [mode]);
+  }, [mode, theme]);
 
   return (
     <div
@@ -552,8 +547,8 @@ export function WarpFieldHero({ mode }: { mode: HeroMode }) {
       aria-hidden="true"
     >
       <canvas ref={canvasRef} className="block h-full w-full" />
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_18%,rgba(8,4,20,0.72)_90%)]" />
-      <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#080414] via-[#080414]/75 to-transparent" />
+      <div className="hero-vignette absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_18%,rgba(8,4,20,0.72)_90%)]" />
+      <div className="hero-bottom-fade absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#080414] via-[#080414]/75 to-transparent" />
     </div>
   );
 }

@@ -3,11 +3,13 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { NAV_ITEMS, PROFILE } from "@/data/portfolio";
-import { CloseIcon, DownloadIcon, MenuIcon, RocketIcon } from "./Icons";
+import { CloseIcon, DownloadIcon, MenuIcon, MoonIcon, RocketIcon, SunIcon } from "./Icons";
 import { useSmoothScroll } from "./SmoothScrollProvider";
+import { useTheme } from "./ThemeProvider";
 
 export function Navbar() {
   const { scrollTo } = useSmoothScroll();
+  const { theme, toggleTheme } = useTheme();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeId, setActiveId] = useState<string>("home");
@@ -97,9 +99,9 @@ export function Navbar() {
                 type="button"
                 onClick={() => handleNavClick(item.id)}
                 onMouseEnter={() => setHoveredId(item.id)}
-                className={`relative cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-medium tracking-wide transition-colors duration-200 ${
+                className={`relative cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-medium tracking-wide ${
                   isActive
-                    ? "text-white"
+                    ? "nav-item-active-text text-white"
                     : isHovered
                       ? "text-fuchsia-100"
                       : "text-slate-200/85"
@@ -126,10 +128,24 @@ export function Navbar() {
         </nav>
 
         <div className="relative z-10 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === "dark" ? "Switch to Butter Gold light theme" : "Switch to Cosmic Prism dark theme"}
+            title={theme === "dark" ? "Light theme (Butter Gold)" : "Dark theme (Cosmic Prism)"}
+            className="pop-float flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-white/10 text-amber-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.3)] transition hover:border-amber-200/70"
+          >
+            {theme === "dark" ? (
+              <SunIcon className="h-4 w-4 text-amber-300" />
+            ) : (
+              <MoonIcon className="h-4 w-4 text-[#101010]" />
+            )}
+          </button>
+
           <a
             href={PROFILE.resumeUrl}
             download="Rahul_Sharma_Resume.pdf"
-            className="hidden items-center gap-1.5 rounded-full border border-cyan-200/45 bg-cyan-400/12 px-3.5 py-1.5 font-mono text-[11px] font-semibold text-cyan-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] transition hover:border-cyan-100 hover:bg-cyan-400/22 sm:inline-flex"
+            className="pop-float hidden items-center gap-1.5 rounded-full border border-cyan-200/45 bg-cyan-400/12 px-3.5 py-1.5 font-mono text-[11px] font-semibold text-cyan-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] transition hover:border-cyan-100 hover:bg-cyan-400/22 sm:inline-flex"
           >
             <DownloadIcon className="h-3.5 w-3.5" />
             <span>Resume</span>
@@ -165,8 +181,8 @@ export function Navbar() {
                     key={item.id}
                     type="button"
                     onClick={() => handleNavClick(item.id)}
-                    className={`relative flex cursor-pointer items-center justify-between rounded-2xl px-4 py-2.5 text-left text-sm transition ${
-                      isActive ? "text-white" : "text-slate-200 hover:text-white"
+                    className={`relative flex cursor-pointer items-center justify-between rounded-2xl px-4 py-2.5 text-left text-sm ${
+                      isActive ? "nav-item-active-text text-white" : "text-slate-200 hover:text-white"
                     }`}
                   >
                     {isActive && (

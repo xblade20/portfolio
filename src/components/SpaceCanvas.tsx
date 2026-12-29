@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useTheme } from "./ThemeProvider";
 
 interface Star {
   x: number;
@@ -24,13 +25,17 @@ interface Meteor {
   color: string;
 }
 
-const STAR_COLORS = ["#fdf4ff", "#ff8cc8", "#fde047", "#67e8f9", "#c084fc", "#86efac"];
+const DARK_STARS = ["#fdf4ff", "#ff8cc8", "#fde047", "#67e8f9", "#c084fc", "#86efac"];
+const LIGHT_STARS = ["#101010", "#ff5b49", "#7c3aed", "#0284c7", "#16a34a"];
 const METEOR_COLORS = ["rgba(255, 59, 154, ", "rgba(0, 240, 255, ", "rgba(250, 204, 21, "];
 
 export function SpaceCanvas() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const { theme } = useTheme();
 
   useEffect(() => {
+    const isLight = theme === "light";
+    const STAR_COLORS = isLight ? LIGHT_STARS : DARK_STARS;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -109,50 +114,52 @@ export function SpaceCanvas() {
 
       ctx.clearRect(0, 0, width, safeH);
 
-      // Vibrant Aurora Nebula clouds (magenta, tangerine, cyan, lime)
-      const g1y = safeH * 0.2 - ((safeScroll * 0.05) % safeH);
-      const g1 = ctx.createRadialGradient(
-        width * 0.14 - safePx * 0.4,
-        g1y,
-        10,
-        width * 0.14 - safePx * 0.4,
-        g1y,
-        Math.max(width, safeH) * 0.52
-      );
-      g1.addColorStop(0, "rgba(255, 59, 154, 0.14)");
-      g1.addColorStop(0.5, "rgba(168, 85, 247, 0.06)");
-      g1.addColorStop(1, "rgba(8, 4, 20, 0)");
-      ctx.fillStyle = g1;
-      ctx.fillRect(0, 0, width, safeH);
+      // Vibrant Aurora Nebula clouds (or playful ink blobs in Butter Gold light theme)
+      if (!isLight) {
+        const g1y = safeH * 0.2 - ((safeScroll * 0.05) % safeH);
+        const g1 = ctx.createRadialGradient(
+          width * 0.14 - safePx * 0.4,
+          g1y,
+          10,
+          width * 0.14 - safePx * 0.4,
+          g1y,
+          Math.max(width, safeH) * 0.52
+        );
+        g1.addColorStop(0, "rgba(255, 59, 154, 0.14)");
+        g1.addColorStop(0.5, "rgba(168, 85, 247, 0.06)");
+        g1.addColorStop(1, "rgba(8, 4, 20, 0)");
+        ctx.fillStyle = g1;
+        ctx.fillRect(0, 0, width, safeH);
 
-      const g2y = safeH * 0.35 - ((safeScroll * 0.04) % Math.max(1, safeH * 0.7));
-      const g2 = ctx.createRadialGradient(
-        width * 0.86 + safePx * 0.35,
-        g2y,
-        20,
-        width * 0.86 + safePx * 0.35,
-        g2y,
-        Math.max(width, safeH) * 0.5
-      );
-      g2.addColorStop(0, "rgba(0, 240, 255, 0.12)");
-      g2.addColorStop(0.48, "rgba(74, 222, 128, 0.045)");
-      g2.addColorStop(1, "rgba(8, 4, 20, 0)");
-      ctx.fillStyle = g2;
-      ctx.fillRect(0, 0, width, safeH);
+        const g2y = safeH * 0.35 - ((safeScroll * 0.04) % Math.max(1, safeH * 0.7));
+        const g2 = ctx.createRadialGradient(
+          width * 0.86 + safePx * 0.35,
+          g2y,
+          20,
+          width * 0.86 + safePx * 0.35,
+          g2y,
+          Math.max(width, safeH) * 0.5
+        );
+        g2.addColorStop(0, "rgba(0, 240, 255, 0.12)");
+        g2.addColorStop(0.48, "rgba(74, 222, 128, 0.045)");
+        g2.addColorStop(1, "rgba(8, 4, 20, 0)");
+        ctx.fillStyle = g2;
+        ctx.fillRect(0, 0, width, safeH);
 
-      const g3 = ctx.createRadialGradient(
-        width * 0.48,
-        safeH * 0.9,
-        10,
-        width * 0.48,
-        safeH * 0.9,
-        Math.max(width, safeH) * 0.46
-      );
-      g3.addColorStop(0, "rgba(255, 122, 24, 0.1)");
-      g3.addColorStop(0.55, "rgba(250, 204, 21, 0.035)");
-      g3.addColorStop(1, "rgba(8, 4, 20, 0)");
-      ctx.fillStyle = g3;
-      ctx.fillRect(0, 0, width, safeH);
+        const g3 = ctx.createRadialGradient(
+          width * 0.48,
+          safeH * 0.9,
+          10,
+          width * 0.48,
+          safeH * 0.9,
+          Math.max(width, safeH) * 0.46
+        );
+        g3.addColorStop(0, "rgba(255, 122, 24, 0.1)");
+        g3.addColorStop(0.55, "rgba(250, 204, 21, 0.035)");
+        g3.addColorStop(1, "rgba(8, 4, 20, 0)");
+        ctx.fillStyle = g3;
+        ctx.fillRect(0, 0, width, safeH);
+      }
 
       pointerX += (targetPointerX - pointerX) * 0.045;
       pointerY += (targetPointerY - pointerY) * 0.045;
@@ -168,7 +175,7 @@ export function SpaceCanvas() {
           ? 1
           : 0.65 + 0.35 * Math.sin(t * s.twinkleSpeed + s.twinklePhase);
 
-        ctx.globalAlpha = s.alpha * twinkle;
+        ctx.globalAlpha = isLight ? s.alpha * 0.32 : s.alpha * twinkle;
         ctx.fillStyle = s.color;
         ctx.beginPath();
         ctx.arc(px, py, s.size, 0, Math.PI * 2);
@@ -182,7 +189,7 @@ export function SpaceCanvas() {
         }
       }
 
-      if (!prefersReduced && time - lastMeteorTime > 3800 + Math.random() * 3200) {
+      if (!isLight && !prefersReduced && time - lastMeteorTime > 3800 + Math.random() * 3200) {
         lastMeteorTime = time;
         meteors.push({
           x: Math.random() * width * 0.85,
@@ -238,7 +245,7 @@ export function SpaceCanvas() {
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("scroll", onScroll);
     };
-  }, []);
+  }, [theme]);
 
   return (
     <div
@@ -247,7 +254,13 @@ export function SpaceCanvas() {
     >
       <canvas ref={canvasRef} className="block h-full w-full" />
       <div className="orbital-grid absolute inset-0 opacity-35 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_78%)]" />
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,transparent_28%,rgba(8,4,20,0.82)_100%)]" />
+      <div
+        className={`absolute inset-0 ${
+          theme === "light"
+            ? "bg-[radial-gradient(circle_at_top,transparent_35%,rgba(255,216,0,0.45)_100%)]"
+            : "bg-[radial-gradient(circle_at_top,transparent_28%,rgba(8,4,20,0.82)_100%)]"
+        }`}
+      />
     </div>
   );
 }

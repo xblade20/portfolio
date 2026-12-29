@@ -13,7 +13,7 @@ import { TechMarquee } from "@/components/TechMarquee";
 
 export default function Home() {
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-[#080414] text-fuchsia-50">
+    <div className="relative min-h-screen overflow-x-clip bg-[var(--prism-void)] text-[var(--ink-primary)] transition-colors duration-300">
       <SpaceCanvas />
       <ScrollProgress />
       <Navbar />

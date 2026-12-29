@@ -23,23 +23,27 @@ const CATEGORIES: ProjectCategory[] = [
 
 const ACCENT_STYLE: Record<
   ProjectItem["accent"],
-  { badge: string; glowColor: string }
+  { badge: string; glowColor: string; halo: string }
 > = {
   cyan: {
     badge: "border-cyan-400/35 bg-cyan-400/10 text-cyan-200",
-    glowColor: "rgba(34, 211, 238, 0.14)",
+    glowColor: "rgba(34, 211, 238, 0.16)",
+    halo: "bg-cyan-400/30",
   },
   violet: {
     badge: "border-violet-400/35 bg-violet-400/10 text-violet-200",
-    glowColor: "rgba(168, 85, 247, 0.16)",
+    glowColor: "rgba(168, 85, 247, 0.18)",
+    halo: "bg-pink-500/30",
   },
   mint: {
     badge: "border-emerald-400/35 bg-emerald-400/10 text-emerald-200",
-    glowColor: "rgba(52, 211, 153, 0.14)",
+    glowColor: "rgba(52, 211, 153, 0.16)",
+    halo: "bg-emerald-400/30",
   },
   sky: {
     badge: "border-sky-400/35 bg-sky-400/10 text-sky-200",
-    glowColor: "rgba(56, 189, 248, 0.15)",
+    glowColor: "rgba(56, 189, 248, 0.16)",
+    halo: "bg-orange-400/30",
   },
 };
 
@@ -71,6 +75,25 @@ function ProjectCard({ project }: { project: ProjectItem }) {
       onMouseLeave={() => setSpot((prev) => ({ ...prev, active: false }))}
       className="project-sway-card space-card space-card-hover group relative flex h-full flex-col overflow-hidden rounded-2xl p-6 sm:p-7"
     >
+      {/* Buttermax-inspired expanding color halo circle on hover */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full blur-2xl opacity-0 scale-50 transition-all duration-500 ease-[cubic-bezier(0.22,1.4,0.36,1)] group-hover:opacity-100 group-hover:scale-[1.75] ${style.halo}`}
+      />
+
+      {/* Subtle hover marquee title drifting behind content */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 overflow-hidden opacity-0 transition-opacity duration-300 group-hover:opacity-[0.07]"
+      >
+        <div className="card-marquee-track flex w-max gap-8 whitespace-nowrap font-display text-6xl font-black uppercase tracking-tight">
+          <span>{project.title}</span>
+          <span>{project.title}</span>
+          <span>{project.title}</span>
+          <span>{project.title}</span>
+        </div>
+      </div>
+
       <div
         className="pointer-events-none absolute -inset-px rounded-2xl transition-opacity duration-300"
         style={{
