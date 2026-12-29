@@ -45,14 +45,16 @@ const ACCENT_MAP: Record<
 
 export function HorizontalShowcase() {
   const sectionRef = useRef<HTMLElement | null>(null);
+  const trackWrapperRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const progressRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const section = sectionRef.current;
+    const trackWrapper = trackWrapperRef.current;
     const track = trackRef.current;
     const progress = progressRef.current;
-    if (!section || !track) return;
+    if (!section || !trackWrapper || !track) return;
 
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
@@ -60,8 +62,15 @@ export function HorizontalShowcase() {
 
     mm.add("(min-width: 768px)", () => {
       const cards = gsap.utils.toArray<HTMLElement>(".h-slide-card", track);
-      const getScrollAmount = () =>
-        Math.max(0, track.scrollWidth - section.clientWidth + 96);
+
+      const getScrollAmount = () => {
+        const wrapperStyle = window.getComputedStyle(trackWrapper);
+        const padLeft = parseFloat(wrapperStyle.paddingLeft) || 40;
+        const padRight = parseFloat(wrapperStyle.paddingRight) || 40;
+        const viewportW = trackWrapper.clientWidth || window.innerWidth;
+        const trackW = track.scrollWidth || cards.length * 452;
+        return Math.max(240, trackW - (viewportW - padLeft - padRight));
+      };
 
       const skewTo = gsap.quickTo(cards, "skewX", {
         duration: 0.35,
@@ -71,47 +80,58 @@ export function HorizontalShowcase() {
       const tween = gsap.to(track, {
         x: () => -getScrollAmount(),
         ease: "none",
+        force3D: true,
         scrollTrigger: {
           trigger: section,
           start: "top top",
-          end: () => `+=${getScrollAmount() + 260}`,
+          end: () => `+=${Math.max(420, getScrollAmount() + 260)}`,
           pin: true,
-          scrub: 0.85,
+          pinSpacing: true,
+          scrub: 0.75,
           invalidateOnRefresh: true,
           anticipatePin: 1,
+          fastScrollEnd: false,
           onUpdate: (self) => {
+            const p = self.progress;
             if (progress) {
-              progress.style.transform = `scaleX(${self.progress})`;
+              progress.style.transform = `scaleX(${p})`;
             }
-            const clamped = gsap.utils.clamp(-5, 5, self.getVelocity() / -420);
+            const clamped = gsap.utils.clamp(-4.5, 4.5, self.getVelocity() / -480);
             skewTo(clamped);
+
+            // Deterministic per-card sway wave driven directly by pin progress
+            for (let i = 0; i < cards.length; i++) {
+              const phase = p * Math.PI * 2 + i * 1.15;
+              const y = Math.sin(phase) * 14;
+              const r = Math.cos(phase) * 1.25;
+              cards[i].style.transform = `translate3d(0, ${y.toFixed(1)}px, 0) rotate(${r.toFixed(2)}deg)`;
+            }
           },
-          onLeave: () => skewTo(0),
-          onLeaveBack: () => skewTo(0),
+          onLeave: () => {
+            skewTo(0);
+            cards.forEach((c) => {
+              c.style.transform = "translate3d(0, 0, 0) rotate(0deg)";
+            });
+          },
+          onLeaveBack: () => {
+            skewTo(0);
+            cards.forEach((c) => {
+              c.style.transform = "translate3d(0, 0, 0) rotate(0deg)";
+            });
+          },
         },
       });
 
-      // Individual sway-in depth rotation as each card crosses the viewport
-      cards.forEach((card, i) => {
-        gsap.fromTo(
-          card,
-          { y: i % 2 === 0 ? 28 : -20, rotate: i % 2 === 0 ? -1.4 : 1.4 },
-          {
-            y: i % 2 === 0 ? -12 : 16,
-            rotate: i % 2 === 0 ? 1 : -1,
-            ease: "none",
-            scrollTrigger: {
-              trigger: card,
-              containerAnimation: tween,
-              start: "left right",
-              end: "right left",
-              scrub: true,
-            },
-          }
-        );
-      });
+      // Ensure accurate measurements after layout settles
+      const t1 = window.setTimeout(() => ScrollTrigger.refresh(), 160);
+      const t2 = window.setTimeout(() => ScrollTrigger.refresh(), 650);
 
       return () => {
+        window.clearTimeout(t1);
+        window.clearTimeout(t2);
+        cards.forEach((c) => {
+          c.style.transform = "";
+        });
         tween.scrollTrigger?.kill();
         tween.kill();
       };
@@ -124,7 +144,7 @@ export function HorizontalShowcase() {
     <section
       id="showcase"
       ref={sectionRef}
-      className="relative z-10 overflow-hidden py-20 md:flex md:h-screen md:min-h-[700px] md:max-h-[960px] md:flex-col md:justify-center md:pt-24 md:pb-10"
+      className="relative z-10 overflow-x-clip py-20 md:flex md:h-screen md:min-h-[700px] md:max-h-[960px] md:flex-col md:justify-center md:pt-24 md:pb-10"
     >
       <div className="mx-auto w-full max-w-6xl px-6 sm:px-10">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -142,17 +162,20 @@ export function HorizontalShowcase() {
       </div>
 
       {/* Horizontal track */}
-      <div className="mt-8 w-full overflow-x-auto px-6 pb-3 md:mt-7 md:overflow-visible md:px-10 lg:px-[max(2.5rem,calc((100vw-72rem)/2+2.5rem))]">
+      <div
+        ref={trackWrapperRef}
+        className="mt-8 w-full overflow-x-auto px-6 pb-3 md:mt-7 md:overflow-visible md:px-10 lg:px-[max(2.5rem,calc((100vw-72rem)/2+2.5rem))]"
+      >
         <div
           ref={trackRef}
-          className="flex snap-x snap-mandatory gap-6 md:w-max md:snap-none md:gap-8"
+          className="flex snap-x snap-mandatory flex-nowrap gap-6 will-change-transform md:w-max md:snap-none md:gap-8"
         >
           {SHOWCASE_SLIDES.map((slide) => {
             const style = ACCENT_MAP[slide.accent];
             return (
               <article
                 key={slide.id}
-                className={`h-slide-card space-card group relative flex w-[84vw] max-w-[430px] shrink-0 snap-center flex-col justify-between overflow-hidden rounded-3xl border p-6 transition-colors duration-300 sm:p-7 md:w-[420px] ${style.border}`}
+                className={`h-slide-card space-card group relative flex w-[84vw] max-w-[430px] shrink-0 snap-center flex-col justify-between overflow-hidden rounded-3xl border p-6 transition-colors duration-300 will-change-transform sm:p-7 md:w-[420px] ${style.border}`}
               >
                 <div
                   className={`pointer-events-none absolute inset-0 bg-gradient-to-br opacity-60 transition-opacity duration-300 group-hover:opacity-100 ${style.glow}`}

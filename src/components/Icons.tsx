@@ -213,3 +213,11 @@ export function SendIcon(props: IconProps) {
     </svg>
   );
 }
+
+export function PlayIcon(props: IconProps) {
+  return (
+    <svg {...base(props)} fill="currentColor" stroke="none">
+      <path d="M6.5 4.8c0-.9 1-1.45 1.77-.99l11.2 6.7c.74.44.74 1.54 0 1.98l-11.2 6.7c-.77.46-1.77-.1-1.77-.99V4.8Z" />
+    </svg>
+  );
+}

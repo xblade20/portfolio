@@ -16,6 +16,7 @@ import {
 } from "react";
 
 gsap.registerPlugin(ScrollTrigger);
+ScrollTrigger.config({ ignoreMobileResize: true });
 
 interface ScrollContextValue {
   scrollTo: (target: string | number) => void;
@@ -71,11 +72,37 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
     gsap.ticker.add(tick);
     gsap.ticker.lagSmoothing(0);
 
-    // Refresh measurements after fonts & layout settle
-    const refreshTimer = window.setTimeout(() => ScrollTrigger.refresh(), 250);
+    // Keep ScrollTrigger measurements accurate across fonts, images, resize, & bfcache
+    let refreshTimeout = 0;
+    const scheduleRefresh = (delay = 140) => {
+      window.clearTimeout(refreshTimeout);
+      refreshTimeout = window.setTimeout(() => {
+        ScrollTrigger.refresh();
+      }, delay);
+    };
+
+    const rafId = requestAnimationFrame(() => scheduleRefresh(120));
+    const onLoad = () => scheduleRefresh(120);
+    const onPageShow = () => scheduleRefresh(120);
+
+    window.addEventListener("load", onLoad);
+    window.addEventListener("pageshow", onPageShow);
+
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(() => scheduleRefresh(80)).catch(() => {});
+    }
+
+    const resizeObserver = new ResizeObserver(() => {
+      scheduleRefresh(180);
+    });
+    resizeObserver.observe(document.body);
 
     return () => {
-      window.clearTimeout(refreshTimer);
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(refreshTimeout);
+      window.removeEventListener("load", onLoad);
+      window.removeEventListener("pageshow", onPageShow);
+      resizeObserver.disconnect();
       gsap.ticker.remove(tick);
       lenis.off("scroll", onLenisScroll);
       lenis.destroy();
@@ -87,7 +114,7 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
     if (lenisRef.current) {
       lenisRef.current.scrollTo(target, {
         offset: typeof target === "string" ? -72 : 0,
-        duration: 1.15,
+        duration: 1.05,
         easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
       });
       return;

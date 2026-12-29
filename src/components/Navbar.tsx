@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NAV_ITEMS, PROFILE } from "@/data/portfolio";
 import { CloseIcon, DownloadIcon, MenuIcon, RocketIcon } from "./Icons";
 import { useSmoothScroll } from "./SmoothScrollProvider";
@@ -11,9 +11,11 @@ export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeId, setActiveId] = useState<string>("home");
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const suppressUntilRef = useRef<number>(0);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 36);
+    const onScroll = () => setScrolled(window.scrollY > 28);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
@@ -26,6 +28,7 @@ export function Navbar() {
 
     const observer = new IntersectionObserver(
       (entries) => {
+        if (Date.now() < suppressUntilRef.current) return;
         const visible = entries
           .filter((e) => e.isIntersecting)
           .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
@@ -33,7 +36,7 @@ export function Navbar() {
           setActiveId(visible[0].target.id);
         }
       },
-      { rootMargin: "-25% 0px -50% 0px", threshold: [0.1, 0.35, 0.65] }
+      { rootMargin: "-22% 0px -48% 0px", threshold: [0.08, 0.25, 0.55] }
     );
 
     sections.forEach((sec) => observer.observe(sec));
@@ -42,27 +45,36 @@ export function Navbar() {
 
   const handleNavClick = (id: string) => {
     setMobileOpen(false);
+    setActiveId(id);
+    // Lock observer briefly while Lenis glides so the pill glides straight to target
+    suppressUntilRef.current = Date.now() + 950;
     scrollTo(`#${id}`);
   };
+
+  const navLinks = NAV_ITEMS.filter((i) => i.id !== "home");
 
   return (
     <header className="fixed inset-x-0 top-0 z-40 px-4 pt-3.5 sm:px-6">
       <motion.div
-        initial={{ y: -24, opacity: 0 }}
+        initial={{ y: -22, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-        className={`mx-auto flex max-w-6xl items-center justify-between rounded-2xl border px-4 py-2.5 transition-all duration-300 sm:px-5 ${
-          scrolled
-            ? "border-pink-400/25 bg-[#0e0722]/88 shadow-[0_12px_40px_-14px_rgba(0,0,0,0.9),0_0_28px_-14px_rgba(255,59,154,0.5)] backdrop-blur-xl"
-            : "border-white/12 bg-[#0e0722]/55 backdrop-blur-md"
+        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+        className={`liquid-glass-nav mx-auto flex max-w-6xl items-center justify-between overflow-hidden rounded-full px-3.5 py-2 transition-all duration-300 sm:px-4 ${
+          scrolled ? "liquid-glass-nav-scrolled" : ""
         }`}
       >
+        {/* Subtle refractive liquid sheen across top bar */}
+        <span
+          aria-hidden="true"
+          className="liquid-glass-sheen pointer-events-none absolute inset-0 opacity-65"
+        />
+
         <button
           type="button"
           onClick={() => handleNavClick("home")}
-          className="group flex cursor-pointer items-center gap-2.5 text-left"
+          className="group relative z-10 flex cursor-pointer items-center gap-2.5 rounded-full pr-2 text-left"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-pink-500 via-orange-400 to-cyan-400 text-slate-950 shadow-[0_0_18px_-4px_rgba(255,59,154,0.75)] transition-transform duration-300 group-hover:scale-105">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-pink-500 via-orange-400 to-cyan-400 text-slate-950 shadow-[0_0_20px_-4px_rgba(255,59,154,0.85)] transition-transform duration-300 group-hover:scale-105">
             <RocketIcon className="h-4 w-4" />
           </span>
           <span className="font-mono text-xs font-bold tracking-[0.2em] text-fuchsia-50 sm:text-[13px]">
@@ -70,36 +82,54 @@ export function Navbar() {
           </span>
         </button>
 
-        <nav aria-label="Primary navigation" className="hidden items-center gap-1 lg:flex">
-          {NAV_ITEMS.filter((i) => i.id !== "home").map((item) => {
+        {/* Desktop Liquid Glass Pill Track */}
+        <nav
+          aria-label="Primary navigation"
+          onMouseLeave={() => setHoveredId(null)}
+          className="relative z-10 hidden items-center gap-0.5 rounded-full border border-white/14 bg-white/[0.04] p-1 shadow-[inset_0_1px_2px_rgba(0,0,0,0.28)] lg:flex"
+        >
+          {navLinks.map((item) => {
             const isActive = activeId === item.id;
+            const isHovered = hoveredId === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => handleNavClick(item.id)}
-                className={`relative cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium tracking-wide transition-colors duration-200 ${
-                  isActive ? "text-amber-200" : "text-slate-200 hover:text-white"
+                onMouseEnter={() => setHoveredId(item.id)}
+                className={`relative cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-medium tracking-wide transition-colors duration-200 ${
+                  isActive
+                    ? "text-white"
+                    : isHovered
+                      ? "text-fuchsia-100"
+                      : "text-slate-200/85"
                 }`}
               >
+                {isHovered && !isActive && (
+                  <motion.span
+                    layoutId="nav-hover-pill"
+                    transition={{ type: "spring", stiffness: 420, damping: 32, mass: 0.6 }}
+                    className="absolute inset-0 rounded-full bg-white/10"
+                  />
+                )}
                 {isActive && (
                   <motion.span
                     layoutId="nav-active-pill"
-                    transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                    className="absolute inset-0 -z-10 rounded-lg border border-pink-400/35 bg-gradient-to-r from-pink-500/20 via-orange-400/15 to-cyan-400/20"
+                    transition={{ type: "spring", stiffness: 340, damping: 28, mass: 0.7 }}
+                    className="liquid-pill-active absolute inset-0 rounded-full"
                   />
                 )}
-                {item.label}
+                <span className="relative z-10">{item.label}</span>
               </button>
             );
           })}
         </nav>
 
-        <div className="flex items-center gap-2.5">
+        <div className="relative z-10 flex items-center gap-2">
           <a
             href={PROFILE.resumeUrl}
             download="Rahul_Sharma_Resume.pdf"
-            className="hidden items-center gap-1.5 rounded-lg border border-cyan-300/40 bg-cyan-400/10 px-3 py-1.5 font-mono text-[11px] font-semibold text-cyan-200 transition hover:border-cyan-200 hover:bg-cyan-400/20 sm:inline-flex"
+            className="hidden items-center gap-1.5 rounded-full border border-cyan-200/45 bg-cyan-400/12 px-3.5 py-1.5 font-mono text-[11px] font-semibold text-cyan-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] transition hover:border-cyan-100 hover:bg-cyan-400/22 sm:inline-flex"
           >
             <DownloadIcon className="h-3.5 w-3.5" />
             <span>Resume</span>
@@ -108,7 +138,7 @@ export function Navbar() {
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-white/15 bg-white/5 text-slate-100 transition hover:border-pink-400/50 hover:text-pink-200 lg:hidden"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-white/20 bg-white/10 text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.26)] transition hover:border-pink-400/55 hover:text-pink-100 lg:hidden"
             aria-label={mobileOpen ? "Close menu" : "Open menu"}
             aria-expanded={mobileOpen}
           >
@@ -125,28 +155,36 @@ export function Navbar() {
             exit={{ opacity: 0, y: -10, scale: 0.98 }}
             transition={{ duration: 0.22, ease: "easeOut" }}
             aria-label="Mobile navigation"
-            className="mx-auto mt-2 max-w-6xl rounded-2xl border border-pink-400/25 bg-[#0e0722]/96 p-3 shadow-2xl backdrop-blur-xl lg:hidden"
+            className="liquid-glass-nav liquid-glass-nav-scrolled mx-auto mt-2.5 max-w-6xl rounded-3xl p-3 lg:hidden"
           >
             <div className="flex flex-col gap-1">
-              {NAV_ITEMS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleNavClick(item.id)}
-                  className={`flex cursor-pointer items-center justify-between rounded-xl px-4 py-2.5 text-left text-sm transition ${
-                    activeId === item.id
-                      ? "border border-pink-400/30 bg-pink-500/15 text-amber-200"
-                      : "text-slate-200 hover:bg-white/5 hover:text-white"
-                  }`}
-                >
-                  <span>{item.label}</span>
-                  <span className="h-1.5 w-1.5 rounded-full bg-gradient-to-r from-pink-400 to-cyan-300" />
-                </button>
-              ))}
+              {NAV_ITEMS.map((item) => {
+                const isActive = activeId === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleNavClick(item.id)}
+                    className={`relative flex cursor-pointer items-center justify-between rounded-2xl px-4 py-2.5 text-left text-sm transition ${
+                      isActive ? "text-white" : "text-slate-200 hover:text-white"
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="mobile-nav-pill"
+                        transition={{ type: "spring", stiffness: 360, damping: 30 }}
+                        className="liquid-pill-active absolute inset-0 rounded-2xl"
+                      />
+                    )}
+                    <span className="relative z-10">{item.label}</span>
+                    <span className="relative z-10 h-1.5 w-1.5 rounded-full bg-gradient-to-r from-pink-400 to-cyan-300" />
+                  </button>
+                );
+              })}
               <a
                 href={PROFILE.resumeUrl}
                 download="Rahul_Sharma_Resume.pdf"
-                className="mt-1 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-pink-500 via-orange-400 to-amber-300 py-2.5 font-mono text-xs font-bold text-slate-950"
+                className="mt-1.5 flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-pink-500 via-orange-400 to-amber-300 py-2.5 font-mono text-xs font-bold text-slate-950"
               >
                 <DownloadIcon className="h-4 w-4" />
                 <span>Download Resume PDF</span>

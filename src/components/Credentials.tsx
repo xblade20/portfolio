@@ -28,7 +28,7 @@ export function Credentials() {
         ease: "power3.out",
         scrollTrigger: {
           trigger: grid,
-          start: "top 86%",
+          start: "top 95%",
           once: true,
         },
       });

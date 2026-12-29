@@ -9,7 +9,7 @@ import {
   type ProjectCategory,
   type ProjectItem,
 } from "@/data/portfolio";
-import { ArrowUpRightIcon, GitHubIcon, SparklesIcon } from "./Icons";
+import { ArrowUpRightIcon, GitHubIcon, PlayIcon, SparklesIcon } from "./Icons";
 import { SectionHeader } from "./SectionHeader";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -123,16 +123,31 @@ function ProjectCard({ project }: { project: ProjectItem }) {
         ))}
       </div>
 
-      {project.githubUrl && (
-        <a
-          href={project.githubUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="relative mt-4 inline-flex items-center gap-1.5 font-mono text-xs font-medium text-cyan-300 transition hover:text-cyan-200"
-        >
-          <span>Inspect repository</span>
-          <ArrowUpRightIcon className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-        </a>
+      {(project.liveUrl || project.githubUrl) && (
+        <div className="relative mt-4 flex flex-wrap items-center gap-2.5">
+          {project.liveUrl && (
+            <a
+              href={project.liveUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-pink-500 via-orange-400 to-amber-300 px-3.5 py-2 font-mono text-[11px] font-bold text-slate-950 shadow-[0_0_20px_-6px_rgba(255,59,154,0.75)] transition duration-200 hover:scale-[1.03] hover:shadow-[0_0_26px_-4px_rgba(255,122,24,0.9)]"
+            >
+              <PlayIcon className="h-3 w-3" />
+              <span>Try it Live</span>
+            </a>
+          )}
+          {project.githubUrl && (
+            <a
+              href={project.githubUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-white/[0.04] px-3 py-2 font-mono text-[11px] font-medium text-cyan-200 transition hover:border-cyan-300/55 hover:text-cyan-100"
+            >
+              <span>Code</span>
+              <ArrowUpRightIcon className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            </a>
+          )}
+        </div>
       )}
     </motion.article>
   );

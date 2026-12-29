@@ -26,22 +26,43 @@ export function SectionHeader({
 
     const ctx = gsap.context(() => {
       gsap.from(el.querySelectorAll(".sh-reveal"), {
-        y: 34,
-        x: -14,
-        rotation: -0.9,
+        y: 28,
+        x: -10,
+        rotation: -0.7,
         opacity: 0,
-        duration: 0.85,
-        stagger: 0.09,
+        duration: 0.78,
+        stagger: 0.08,
         ease: "power3.out",
         scrollTrigger: {
           trigger: el,
-          start: "top 86%",
+          start: "top 95%",
           once: true,
         },
       });
     }, el);
 
-    return () => ctx.revert();
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting || entry?.boundingClientRect.top < window.innerHeight) {
+          gsap.to(el.querySelectorAll(".sh-reveal"), {
+            opacity: 1,
+            y: 0,
+            x: 0,
+            rotation: 0,
+            duration: 0.55,
+            overwrite: "auto",
+          });
+          io.disconnect();
+        }
+      },
+      { threshold: 0.01 }
+    );
+    io.observe(el);
+
+    return () => {
+      io.disconnect();
+      ctx.revert();
+    };
   }, []);
 
   const accentText =

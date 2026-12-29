@@ -2,7 +2,14 @@
 
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { useState, useEffect, useRef, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import { PROFILE } from "@/data/portfolio";
 import {
   ArrowUpRightIcon,
@@ -21,11 +28,13 @@ import { useSmoothScroll } from "./SmoothScrollProvider";
 gsap.registerPlugin(ScrollTrigger);
 
 const TOPICS = ["GenAI Role", "Collaboration", "Side Project", "Just Saying Hi"] as const;
+const HOLD_DURATION_MS = 1000;
 
 export function ContactSection() {
   const [copied, setCopied] = useState(false);
   const { scrollTo } = useSmoothScroll();
   const cardRef = useRef<HTMLDivElement | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
 
   // Live form state
   const [name, setName] = useState("");
@@ -39,28 +48,70 @@ export function ContactSection() {
     text: string;
   }>({ type: "idle", text: "" });
 
+  // Hold-to-confirm button state
+  const [holdProgress, setHoldProgress] = useState(0); // 0..1
+  const [isHolding, setIsHolding] = useState(false);
+  const [releasedEarly, setReleasedEarly] = useState(false);
+  const holdRafRef = useRef<number>(0);
+  const holdStartRef = useRef<number>(0);
+  const holdCompletedRef = useRef<boolean>(false);
+  const earlyTimerRef = useRef<number>(0);
+
+  // Bulletproof reveal animation (never stuck at opacity: 0 on MacBook/Safari)
   useEffect(() => {
     const card = cardRef.current;
     if (!card) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const ensureVisible = () => {
+      gsap.to(card, {
+        opacity: 1,
+        y: 0,
+        scale: 1,
+        duration: 0.75,
+        ease: "power3.out",
+        overwrite: "auto",
+        clearProps: "transform",
+      });
+    };
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      card.style.opacity = "1";
+      return;
+    }
+
+    const rect = card.getBoundingClientRect();
+    if (rect.top < window.innerHeight * 0.98) {
+      card.style.opacity = "1";
+      return;
+    }
 
     const ctx = gsap.context(() => {
-      gsap.from(card, {
-        y: 48,
-        scale: 0.96,
-        rotation: -0.6,
-        opacity: 0,
-        duration: 0.95,
-        ease: "power3.out",
-        scrollTrigger: {
-          trigger: card,
-          start: "top 86%",
-          once: true,
-        },
+      gsap.set(card, { y: 32, scale: 0.98, opacity: 0.01 });
+      ScrollTrigger.create({
+        trigger: card,
+        start: "top 95%",
+        once: true,
+        onEnter: ensureVisible,
       });
     }, card);
 
-    return () => ctx.revert();
+    // Secondary native IntersectionObserver fallback for Safari/trackpad/pinned offsets
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting || entry?.boundingClientRect.top < window.innerHeight) {
+          ensureVisible();
+          io.disconnect();
+        }
+      },
+      { threshold: 0.01 }
+    );
+    io.observe(card);
+
+    return () => {
+      io.disconnect();
+      ctx.revert();
+      card.style.opacity = "1";
+    };
   }, []);
 
   const handleCopyEmail = async () => {
@@ -73,10 +124,10 @@ export function ContactSection() {
     }
   };
 
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const submitForm = useCallback(async () => {
     setSubmitting(true);
     setStatus({ type: "idle", text: "" });
+    setReleasedEarly(false);
 
     // Silent honeypot check
     if (website.trim().length > 0) {
@@ -88,7 +139,6 @@ export function ContactSection() {
     const web3Key = process.env.NEXT_PUBLIC_WEB3FORMS_ACCESS_KEY?.trim();
 
     try {
-      // Official Web3Forms free-tier path: submit directly from the browser
       if (web3Key) {
         const formData = new FormData();
         formData.append("access_key", web3Key);
@@ -118,7 +168,9 @@ export function ContactSection() {
         if (!res.ok || !data.success) {
           setStatus({
             type: "error",
-            text: data.message || "Could not send message. Please check your key or try direct email.",
+            text:
+              data.message ||
+              "Could not send message. Please check your key or try direct email.",
           });
         } else {
           setStatus({
@@ -132,7 +184,6 @@ export function ContactSection() {
         return;
       }
 
-      // Fallback: server-side API route (for Resend or preview mode)
       const res = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -166,8 +217,88 @@ export function ContactSection() {
       });
     } finally {
       setSubmitting(false);
+      setHoldProgress(0);
+    }
+  }, [email, message, name, topic, website]);
+
+  const cancelHold = useCallback((showHint = true) => {
+    cancelAnimationFrame(holdRafRef.current);
+    setIsHolding(false);
+    if (!holdCompletedRef.current) {
+      setHoldProgress((prev) => {
+        if (prev > 0.08 && showHint) {
+          setReleasedEarly(true);
+          window.clearTimeout(earlyTimerRef.current);
+          earlyTimerRef.current = window.setTimeout(() => setReleasedEarly(false), 1800);
+        }
+        return 0;
+      });
+    }
+  }, []);
+
+  const startHold = useCallback(() => {
+    if (submitting || isHolding) return;
+    // Validate inputs immediately so user never holds only to see a validation error
+    if (formRef.current && !formRef.current.reportValidity()) {
+      return;
+    }
+
+    holdCompletedRef.current = false;
+    setReleasedEarly(false);
+    setIsHolding(true);
+    holdStartRef.current = performance.now();
+
+    const step = (now: number) => {
+      const elapsed = now - holdStartRef.current;
+      const pct = Math.min(1, elapsed / HOLD_DURATION_MS);
+      setHoldProgress(pct);
+
+      if (pct >= 1) {
+        holdCompletedRef.current = true;
+        setIsHolding(false);
+        void submitForm();
+        return;
+      }
+      holdRafRef.current = requestAnimationFrame(step);
+    };
+
+    holdRafRef.current = requestAnimationFrame(step);
+  }, [isHolding, submitForm, submitting]);
+
+  useEffect(() => {
+    return () => {
+      cancelAnimationFrame(holdRafRef.current);
+      window.clearTimeout(earlyTimerRef.current);
+    };
+  }, []);
+
+  const handleFormSubmit = (e: FormEvent<HTMLFormElement>) => {
+    // Submission is gated by the hold-to-confirm button
+    e.preventDefault();
+  };
+
+  const handleButtonKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if ((e.key === " " || e.key === "Enter") && !e.repeat) {
+      e.preventDefault();
+      startHold();
     }
   };
+
+  const handleButtonKeyUp = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === " " || e.key === "Enter") {
+      e.preventDefault();
+      cancelHold(true);
+    }
+  };
+
+  const pctDisplay = Math.round(holdProgress * 100);
+  const buttonLabel = submitting
+    ? "Transmitting..."
+    : isHolding
+      ? `Hold to confirm · ${pctDisplay}%`
+      : releasedEarly
+        ? "Hold for 1s to send"
+        : "Hold to Send Message";
 
   return (
     <section
@@ -193,7 +324,7 @@ export function ContactSection() {
             aria-hidden="true"
           />
 
-          <div className="relative grid gap-10 lg:grid-cols-12">
+          <div className="relative z-10 grid gap-10 lg:grid-cols-12">
             {/* Left info column */}
             <div className="flex flex-col justify-between lg:col-span-5">
               <div>
@@ -293,10 +424,11 @@ export function ContactSection() {
               </div>
             </div>
 
-            {/* Right: Live Contact Form */}
+            {/* Right: Live Contact Form with Hold-to-Confirm */}
             <form
-              onSubmit={handleSubmit}
-              className="space-y-4 rounded-2xl border border-white/12 bg-[#080414]/70 p-5 backdrop-blur-md sm:p-7 lg:col-span-7"
+              ref={formRef}
+              onSubmit={handleFormSubmit}
+              className="space-y-4 rounded-2xl border border-white/12 bg-[#080414]/75 p-5 backdrop-blur-md sm:p-7 lg:col-span-7"
             >
               {/* Hidden honeypot for spam protection */}
               <input
@@ -418,14 +550,49 @@ export function ContactSection() {
                 </div>
               )}
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="group inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-pink-500 via-orange-400 to-cyan-400 px-6 py-3.5 text-sm font-bold text-slate-950 shadow-[0_0_32px_-8px_rgba(255,59,154,0.85)] transition duration-200 hover:scale-[1.01] disabled:cursor-not-allowed disabled:opacity-65"
-              >
-                <SendIcon className="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                <span>{submitting ? "Transmitting..." : "Send Message"}</span>
-              </button>
+              {/* Hold-to-Confirm Submit Button */}
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onPointerDown={startHold}
+                  onPointerUp={() => cancelHold(true)}
+                  onPointerLeave={() => cancelHold(true)}
+                  onPointerCancel={() => cancelHold(false)}
+                  onKeyDown={handleButtonKeyDown}
+                  onKeyUp={handleButtonKeyUp}
+                  aria-label="Hold for 1 second to send message"
+                  className={`relative w-full touch-none select-none overflow-hidden rounded-xl border border-pink-400/45 bg-[#140a2c] px-6 py-3.5 text-sm font-bold text-white shadow-[0_0_28px_-10px_rgba(255,59,154,0.75)] transition-transform duration-150 ${
+                    isHolding ? "scale-[0.99] border-cyan-300/75" : "hover:border-pink-300/80"
+                  } cursor-pointer disabled:cursor-not-allowed disabled:opacity-70`}
+                >
+                  {/* Animated liquid fill bar */}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-pink-500 via-orange-400 via-amber-300 to-cyan-400 transition-[width] duration-75 ease-linear"
+                    style={{
+                      width: `${submitting ? 100 : Math.round(holdProgress * 100)}%`,
+                    }}
+                  />
+                  {/* Subtle baseline idle gradient wash */}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-r from-pink-500/20 via-orange-400/15 to-cyan-400/20"
+                  />
+
+                  <span
+                    className={`relative z-10 inline-flex items-center justify-center gap-2 transition-colors duration-150 ${
+                      holdProgress > 0.42 || submitting ? "text-slate-950" : "text-fuchsia-50"
+                    }`}
+                  >
+                    <SendIcon className={`h-4 w-4 ${isHolding ? "animate-pulse" : ""}`} />
+                    <span>{buttonLabel}</span>
+                  </span>
+                </button>
+                <p className="text-center font-mono text-[10px] tracking-[0.12em] text-slate-400 uppercase">
+                  Press &amp; hold (or hold Space/Enter) for 1s to confirm
+                </p>
+              </div>
             </form>
           </div>
         </div>

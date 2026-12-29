@@ -313,6 +313,7 @@ export interface ProjectItem {
   accent: "cyan" | "violet" | "mint" | "sky";
   badge: string;
   githubUrl?: string;
+  liveUrl?: string;
   featured?: boolean;
 }
 
@@ -373,9 +374,10 @@ export const PROJECTS: ProjectItem[] = [
     description:
       "A sleek web-based calculator wrapped in a neon aesthetic and paired with soothing background music — proof that utility tools can be fun too.",
     category: "Games & Fun",
-    badge: "GitHub",
+    badge: "Live Demo",
     accent: "cyan",
     githubUrl: "https://github.com/xblade20/NeoCalc",
+    liveUrl: "https://xblade20.github.io/NeoCalc/",
     tags: ["JavaScript", "Neon UI", "Web Audio"],
   },
   {
@@ -397,9 +399,10 @@ export const PROJECTS: ProjectItem[] = [
     description:
       "A crisp, lightweight JavaScript browser game designed to challenge and sharpen visual memory.",
     category: "Games & Fun",
-    badge: "GitHub",
+    badge: "Live Demo",
     accent: "violet",
     githubUrl: "https://github.com/xblade20/MemoryGame",
+    liveUrl: "https://xblade20.github.io/MemoryGame/",
     tags: ["JavaScript", "Interactive", "Browser Game"],
   },
   {
@@ -409,9 +412,10 @@ export const PROJECTS: ProjectItem[] = [
     description:
       "A visually crafted restaurant menu layout built with clean HTML and styling.",
     category: "Automation & Web",
-    badge: "GitHub",
+    badge: "Live Demo",
     accent: "mint",
     githubUrl: "https://github.com/xblade20/IndianRestaurantMenu",
+    liveUrl: "https://xblade20.github.io/IndianRestaurantMenu/",
     tags: ["HTML", "CSS", "UI Design"],
   },
 ];

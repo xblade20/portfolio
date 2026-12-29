@@ -120,14 +120,15 @@ html.lenis body {
     0 24px 64px -20px rgba(0, 0, 0, 0.9);
 }
 
-/* Animated rainbow hairline border box (strictly border-only via mask) */
+/* Animated rainbow hairline border box (strictly border-only, Safari/WebKit-safe) */
 .prism-border {
   position: relative;
   background: linear-gradient(145deg, rgba(24, 13, 52, 0.9), rgba(10, 5, 25, 0.94));
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
+  isolation: isolate;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
     0 24px 70px -24px rgba(0, 0, 0, 0.92),
     0 0 42px -18px rgba(255, 59, 154, 0.38);
 }
@@ -136,18 +137,82 @@ html.lenis body {
   content: "";
   position: absolute;
   inset: 0;
+  z-index: 2;
   border-radius: inherit;
   padding: 1.5px;
   background: linear-gradient(125deg, #ff3b9a, #ff7a18, #facc15, #4ade80, #00f0ff, #a855f7, #ff3b9a);
   background-size: 300% 300%;
   animation: prism-shift 9s ease infinite;
-  -webkit-mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
+  -webkit-mask-image: linear-gradient(#fff 0 0), linear-gradient(#fff 0 0);
+  -webkit-mask-origin: content-box, border-box;
+  -webkit-mask-clip: content-box, border-box;
   -webkit-mask-composite: xor;
+  mask-image: linear-gradient(#fff 0 0), linear-gradient(#fff 0 0);
+  mask-origin: content-box, border-box;
+  mask-clip: content-box, border-box;
   mask-composite: exclude;
   pointer-events: none;
   opacity: 0.92;
+}
+
+/* Liquid Glass Navbar surface */
+.liquid-glass-nav {
+  position: relative;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.13) 0%,
+    rgba(255, 255, 255, 0.04) 48%,
+    rgba(16, 8, 36, 0.42) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(26px) saturate(195%);
+  -webkit-backdrop-filter: blur(26px) saturate(195%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 0 24px rgba(168, 85, 247, 0.08),
+    0 18px 46px -16px rgba(0, 0, 0, 0.78),
+    0 0 32px -18px rgba(0, 240, 255, 0.4);
+}
+
+.liquid-glass-nav-scrolled {
+  background: linear-gradient(
+    180deg,
+    rgba(28, 16, 58, 0.72) 0%,
+    rgba(14, 7, 34, 0.66) 52%,
+    rgba(10, 5, 26, 0.82) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.26);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    inset 0 -1px 0 rgba(255, 59, 154, 0.18),
+    0 20px 54px -14px rgba(0, 0, 0, 0.88),
+    0 0 38px -16px rgba(255, 59, 154, 0.45);
+}
+
+.liquid-glass-sheen {
+  background: linear-gradient(
+    110deg,
+    transparent 12%,
+    rgba(255, 255, 255, 0.16) 36%,
+    rgba(0, 240, 255, 0.08) 50%,
+    rgba(255, 59, 154, 0.08) 64%,
+    transparent 88%
+  );
+}
+
+.liquid-pill-active {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 59, 154, 0.24) 45%,
+    rgba(0, 240, 255, 0.24) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.48),
+    inset 0 -1px 0 rgba(0, 240, 255, 0.22),
+    0 4px 16px -4px rgba(255, 59, 154, 0.45);
 }
 
 @keyframes prism-shift {
